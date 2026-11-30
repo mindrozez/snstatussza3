@@ -1,0 +1,1044 @@
+<!DOCTYPE html>
+<html lang="ms">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Status SN SZ A3 - Dashboard Interaktif</title>
+  <!-- Pustaka Excel (SheetJS) & Graf (Chart.js) -->
+  <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
+  <style>
+    :root {
+      --bg-canvas: #f3f2f1;
+      --bg-card: #ffffff;
+      --bg-header: #1b2a4a;
+      --accent-blue: #0078d4;
+      --accent-teal: #008272;
+      --accent-amber: #d83b01;
+      --accent-purple: #5c2d91;
+      --accent-green: #107c10;
+      --accent-red: #a4262c;
+      --text-primary: #201f1e;
+      --text-secondary: #605e5c;
+      --border-color: #e1dfdd;
+      --shadow: 0 1.6px 3.6px 0 rgba(0,0,0,0.132), 0 0.3px 0.9px 0 rgba(0,0,0,0.108);
+    }
+
+    * { box-sizing: border-box; margin: 0; padding: 0; font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif; }
+    body { background-color: var(--bg-canvas); color: var(--text-primary); }
+
+    /* Header Bar ala Power BI */
+    header {
+      background: linear-gradient(90deg, #1b2a4a 0%, #243b6b 100%);
+      color: #fff;
+      padding: 14px 24px;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      box-shadow: 0 2px 6px rgba(0,0,0,0.2);
+      position: sticky;
+      top: 0;
+      z-index: 100;
+    }
+    .header-title { display: flex; align-items: center; gap: 12px; }
+    .header-badge {
+      background: #f2c811;
+      color: #1b2a4a;
+      font-weight: 800;
+      padding: 4px 10px;
+      border-radius: 4px;
+      font-size: 13px;
+      letter-spacing: 0.5px;
+    }
+    header h1 { font-size: 20px; font-weight: 600; letter-spacing: 0.3px; }
+    header p { font-size: 12px; color: #cfd8dc; }
+
+    .header-actions { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+    .btn {
+      padding: 8px 14px;
+      border-radius: 4px;
+      border: none;
+      font-size: 13px;
+      font-weight: 600;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      transition: all 0.15s ease;
+    }
+    .btn-primary { background: #f2c811; color: #1b2a4a; }
+    .btn-primary:hover { background: #ffd83b; }
+    .btn-outline { background: rgba(255,255,255,0.12); color: #fff; border: 1px solid rgba(255,255,255,0.3); }
+    .btn-outline:hover { background: rgba(255,255,255,0.22); }
+    .btn-export { background: #107c10; color: #fff; }
+    .btn-export:hover { background: #0e6b0e; }
+
+    .container { max-width: 1600px; margin: 0 auto; padding: 16px 20px 36px; }
+
+    /* Bar Penapis Multi-Select */
+    .filter-panel {
+      background: var(--bg-card);
+      border-radius: 6px;
+      padding: 14px 16px;
+      margin-bottom: 16px;
+      box-shadow: var(--shadow);
+      border-top: 3px solid var(--accent-blue);
+    }
+    .filter-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-bottom: 10px;
+    }
+    .filter-header span { font-size: 13px; font-weight: 700; color: var(--text-secondary); text-transform: uppercase; letter-spacing: 0.5px; }
+    .filter-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+      gap: 12px;
+    }
+
+    /* Komponen Dropdown Multi-Select Custom */
+    .ms-container { position: relative; width: 100%; }
+    .ms-label { font-size: 12px; font-weight: 600; color: var(--text-secondary); margin-bottom: 4px; display: block; }
+    .ms-button {
+      width: 100%;
+      background: #faf9f8;
+      border: 1px solid #8a8886;
+      border-radius: 4px;
+      padding: 8px 10px;
+      font-size: 13px;
+      text-align: left;
+      cursor: pointer;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      color: var(--text-primary);
+    }
+    .ms-button:hover { border-color: var(--accent-blue); }
+    .ms-button.active { border-color: var(--accent-blue); background: #eff6fc; font-weight: 600; }
+    .ms-dropdown {
+      display: none;
+      position: absolute;
+      top: 100%;
+      left: 0;
+      right: 0;
+      background: #fff;
+      border: 1px solid #c8c6c4;
+      border-radius: 4px;
+      box-shadow: 0 6px 16px rgba(0,0,0,0.16);
+      z-index: 200;
+      margin-top: 4px;
+      max-height: 290px;
+      flex-direction: column;
+    }
+    .ms-dropdown.open { display: flex; }
+    .ms-search {
+      padding: 7px 10px;
+      border: none;
+      border-bottom: 1px solid var(--border-color);
+      font-size: 13px;
+      outline: none;
+    }
+    .ms-actions {
+      display: flex;
+      justify-content: space-between;
+      padding: 5px 10px;
+      background: #f3f2f1;
+      border-bottom: 1px solid var(--border-color);
+      font-size: 11px;
+    }
+    .ms-actions button {
+      background: none;
+      border: none;
+      color: var(--accent-blue);
+      cursor: pointer;
+      font-weight: 600;
+    }
+    .ms-actions button:hover { text-decoration: underline; }
+    .ms-list { overflow-y: auto; max-height: 210px; padding: 4px 0; }
+    .ms-item {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      padding: 6px 10px;
+      font-size: 12.5px;
+      cursor: pointer;
+    }
+    .ms-item:hover { background: #f3f2f1; }
+    .ms-item input { cursor: pointer; accent-color: var(--accent-blue); }
+
+    /* Kad KPI Kategori & DLFL */
+    .kpi-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(155px, 1fr));
+      gap: 12px;
+      margin-bottom: 16px;
+    }
+    .kpi-card {
+      background: var(--bg-card);
+      border-radius: 6px;
+      padding: 14px 16px;
+      box-shadow: var(--shadow);
+      border-left: 4px solid var(--accent-blue);
+      cursor: pointer;
+      transition: transform 0.12s ease, box-shadow 0.12s ease;
+      position: relative;
+    }
+    .kpi-card:hover { transform: translateY(-2px); box-shadow: 0 4px 10px rgba(0,0,0,0.14); }
+    .kpi-card.selected-card { ring: 2px solid #0078d4; background: #f0f8ff; }
+    .kpi-title { font-size: 12px; font-weight: 700; color: var(--text-secondary); text-transform: uppercase; }
+    .kpi-value { font-size: 28px; font-weight: 700; margin: 6px 0 2px; color: var(--text-primary); }
+    .kpi-sub { font-size: 11.5px; color: var(--text-secondary); }
+
+    /* Grid Utama: Senarai Keseluruhan User Status & Graf Bulanan */
+    .main-visual-grid {
+      display: grid;
+      grid-template-columns: 360px 1fr;
+      gap: 16px;
+      margin-bottom: 16px;
+    }
+    @media (max-width: 1024px) {
+      .main-visual-grid { grid-template-columns: 1fr; }
+    }
+
+    .card {
+      background: var(--bg-card);
+      border-radius: 6px;
+      padding: 16px;
+      box-shadow: var(--shadow);
+      display: flex;
+      flex-direction: column;
+    }
+    .card-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-bottom: 12px;
+      padding-bottom: 8px;
+      border-bottom: 1px solid var(--border-color);
+    }
+    .card-title { font-size: 15px; font-weight: 700; color: var(--text-primary); }
+    .card-subtitle { font-size: 12px; color: var(--text-secondary); }
+
+    /* Jadual Ringkasan User Status */
+    .status-list-wrapper { max-height: 360px; overflow-y: auto; }
+    .mini-table { width: 100%; border-collapse: collapse; font-size: 13px; }
+    .mini-table th {
+      position: sticky; top: 0; background: #f3f2f1; text-align: left;
+      padding: 8px 10px; font-weight: 700; color: var(--text-secondary); font-size: 12px;
+    }
+    .mini-table td { padding: 7px 10px; border-bottom: 1px solid #f3f2f1; }
+    .mini-table tr:hover { background: #eff6fc; cursor: pointer; }
+    .bar-bg { background: #edebe9; border-radius: 4px; height: 8px; width: 100%; overflow: hidden; margin-top: 4px; }
+    .bar-fill { background: var(--accent-blue); height: 100%; border-radius: 4px; }
+
+    /* Graf Container */
+    .chart-wrapper { position: relative; height: 350px; width: 100%; }
+
+    /* Jadual List SN */
+    .table-controls {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      align-items: center;
+      gap: 10px;
+      margin-bottom: 12px;
+    }
+    .search-input {
+      padding: 8px 12px;
+      border: 1px solid #8a8886;
+      border-radius: 4px;
+      font-size: 13px;
+      width: 300px;
+      max-width: 100%;
+    }
+    .table-scroll { overflow-x: auto; max-height: 480px; border: 1px solid var(--border-color); border-radius: 4px; }
+    table.sn-table { width: 100%; border-collapse: collapse; font-size: 12.5px; }
+    table.sn-table th {
+      position: sticky;
+      top: 0;
+      background: #1b2a4a;
+      color: #fff;
+      padding: 10px 10px;
+      text-align: left;
+      font-weight: 600;
+      white-space: nowrap;
+      cursor: pointer;
+      z-index: 10;
+    }
+    table.sn-table th:hover { background: #2c4373; }
+    table.sn-table td { padding: 8px 10px; border-bottom: 1px solid var(--border-color); white-space: nowrap; }
+    table.sn-table td.wrap-col { white-space: normal; min-width: 220px; max-width: 340px; }
+    table.sn-table tr:nth-child(even) { background: #faf9f8; }
+    table.sn-table tr:hover { background: #eff6fc; }
+
+    .badge {
+      padding: 3px 8px;
+      border-radius: 12px;
+      font-size: 11px;
+      font-weight: 700;
+      display: inline-block;
+    }
+    .b-nc01 { background: #deecf9; color: #004578; }
+    .b-nc02 { background: #fff4ce; color: #795600; }
+    .b-nc02kiv { background: #fed9cc; color: #a4262c; }
+    .b-nc03 { background: #e8daef; color: #5c2d91; }
+    .b-nc04 { background: #d5f5e3; color: #0b5345; }
+    .b-nc05 { background: #dff6dd; color: #107c10; }
+    .b-dlfl { background: #fde7e9; color: #a4262c; border: 1px solid #f1707b; }
+
+    .pagination {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-top: 12px;
+      font-size: 13px;
+      flex-wrap: wrap;
+      gap: 10px;
+    }
+    .page-btns { display: flex; gap: 6px; align-items: center; }
+    .page-btns button {
+      padding: 5px 10px;
+      border: 1px solid #c8c6c4;
+      background: #fff;
+      border-radius: 4px;
+      cursor: pointer;
+    }
+    .page-btns button:disabled { opacity: 0.45; cursor: not-allowed; }
+
+    /* Banner Upload jika data belum dimuatkan */
+    .upload-banner {
+      background: #fff8e6;
+      border: 1px dashed #d83b01;
+      border-radius: 6px;
+      padding: 18px;
+      text-align: center;
+      margin-bottom: 16px;
+    }
+    .upload-banner h3 { color: #a4262c; margin-bottom: 6px; font-size: 16px; }
+    .upload-banner p { font-size: 13px; color: #323130; margin-bottom: 12px; }
+  </style>
+</head>
+<body>
+
+<header>
+  <div class="header-title">
+    <span class="header-badge">POWER BI VIEW</span>
+    <div>
+      <h1>Status SN SZ A3</h1>
+      <p id="dataSourceInfo">Sila muat naik fail Excel (Data SN.xlsx) untuk memaparkan data penuh</p>
+    </div>
+  </div>
+  <div class="header-actions">
+    <input type="file" id="excelFileInput" accept=".xlsx,.xls,.csv" style="display:none" />
+    <button class="btn btn-primary" onclick="document.getElementById('excelFileInput').click()">
+      📂 Muat Naik Fail Excel (Data SN.xlsx)
+    </button>
+    <button class="btn btn-outline" onclick="resetAllFilters()">↺ Reset Penapis</button>
+    <button class="btn btn-export" onclick="exportFilteredCSV()">⬇ Eksport CSV</button>
+  </div>
+</header>
+
+<div class="container">
+
+  <!-- Banner Arahan Muat Naik -->
+  <div id="uploadBanner" class="upload-banner">
+    <h3>Muat Naik Fail Data SN.xlsx</h3>
+    <p>Klik butang di bawah untuk memilih fail <strong>Data SN.xlsx</strong> dari komputer anda. Semua visualisasi, penapis multi-select, dan senarai SN akan dikemas kini secara automatik.</p>
+    <button class="btn btn-primary" onclick="document.getElementById('excelFileInput').click()">Pilih Fail Data SN.xlsx</button>
+  </div>
+
+  <!-- Bahagian Penapis Multi-Select -->
+  <div class="filter-panel">
+    <div class="filter-header">
+      <span>🔍 Penapis Interaktif (Multi-Select)</span>
+      <span id="activeFilterSummary" style="color:#0078d4; font-weight:600; text-transform:none;">Tiada penapis aktif</span>
+    </div>
+    <div class="filter-grid">
+      <div class="ms-container" id="filter-busa"></div>
+      <div class="ms-container" id="filter-ustatus"></div>
+      <div class="ms-container" id="filter-coding"></div>
+      <div class="ms-container" id="filter-month"></div>
+    </div>
+  </div>
+
+  <!-- Kad KPI Pecahan Kategori & DLFL -->
+  <div class="kpi-grid">
+    <div class="kpi-card" style="border-left-color:#1b2a4a;" onclick="quickFilterCategory('ALL')">
+      <div class="kpi-title">Jumlah Keseluruhan</div>
+      <div class="kpi-value" id="kpi-total">0</div>
+      <div class="kpi-sub">Semua Rekod SN</div>
+    </div>
+    <div class="kpi-card" style="border-left-color:#0078d4;" onclick="quickFilterCategory('NC01')">
+      <div class="kpi-title">NC01</div>
+      <div class="kpi-value" id="kpi-nc01">0</div>
+      <div class="kpi-sub" id="pct-nc01">0% daripada jumlah</div>
+    </div>
+    <div class="kpi-card" style="border-left-color:#ffb900;" onclick="quickFilterCategory('NC02')">
+      <div class="kpi-title">NC02</div>
+      <div class="kpi-value" id="kpi-nc02">0</div>
+      <div class="kpi-sub" id="pct-nc02">0% (Tanpa KIV)</div>
+    </div>
+    <div class="kpi-card" style="border-left-color:#d83b01;" onclick="quickFilterCategory('NC02 KIV')">
+      <div class="kpi-title">NC02 KIV</div>
+      <div class="kpi-value" id="kpi-nc02kiv">0</div>
+      <div class="kpi-sub" id="pct-nc02kiv">0% daripada jumlah</div>
+    </div>
+    <div class="kpi-card" style="border-left-color:#5c2d91;" onclick="quickFilterCategory('NC03')">
+      <div class="kpi-title">NC03</div>
+      <div class="kpi-value" id="kpi-nc03">0</div>
+      <div class="kpi-sub" id="pct-nc03">0% daripada jumlah</div>
+    </div>
+    <div class="kpi-card" style="border-left-color:#008272;" onclick="quickFilterCategory('NC04')">
+      <div class="kpi-title">NC04</div>
+      <div class="kpi-value" id="kpi-nc04">0</div>
+      <div class="kpi-sub" id="pct-nc04">0% daripada jumlah</div>
+    </div>
+    <div class="kpi-card" style="border-left-color:#107c10;" onclick="quickFilterCategory('NC05')">
+      <div class="kpi-title">NC05</div>
+      <div class="kpi-value" id="kpi-nc05">0</div>
+      <div class="kpi-sub" id="pct-nc05">0% daripada jumlah</div>
+    </div>
+    <div class="kpi-card" style="border-left-color:#a4262c; background:#fffafa;" onclick="toggleDLFLFilter()">
+      <div class="kpi-title" style="color:#a4262c;">System Status: DLFL</div>
+      <div class="kpi-value" style="color:#a4262c;" id="kpi-dlfl">0</div>
+      <div class="kpi-sub" id="dlfl-hint">Klik untuk tapis DLFL</div>
+    </div>
+  </div>
+
+  <!-- Bahagian Tengah: Senarai Keseluruhan User Status & Graf Bulanan -->
+  <div class="main-visual-grid">
+    <!-- Kiri: List Bilangan Keseluruhan User Status -->
+    <div class="card">
+      <div class="card-header">
+        <div>
+          <div class="card-title">Senarai Bilangan User Status</div>
+          <div class="card-subtitle">Klik baris untuk menapis status tertentu</div>
+        </div>
+        <span class="badge b-nc01" id="uniqueStatusCount">0 Status</span>
+      </div>
+      <div class="status-list-wrapper">
+        <table class="mini-table">
+          <thead>
+            <tr>
+              <th>User Status</th>
+              <th style="text-align:right;">Bilangan</th>
+              <th style="text-align:right;">%</th>
+            </tr>
+          </thead>
+          <tbody id="userStatusBreakdownBody">
+            <tr><td colspan="3" style="text-align:center;color:#605e5c;padding:20px;">Tiada data dimuatkan</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+
+    <!-- Kanan: Graf User Status Mengikut Bulan -->
+    <div class="card">
+      <div class="card-header">
+        <div>
+          <div class="card-title">Graf User Status Mengikut Bulan</div>
+          <div class="card-subtitle">Pecahan kategori NC01, NC02, NC02 KIV, NC03, NC04, NC05 mengikut bulan</div>
+        </div>
+        <div>
+          <select id="chartTypeSelect" onchange="renderDashboard()" style="padding:5px 8px; border-radius:4px; border:1px solid #c8c6c4; font-size:12px;">
+            <option value="stacked">Bar Bertindan (Stacked Bar)</option>
+            <option value="grouped">Bar Berkumpulan (Grouped Bar)</option>
+            <option value="line">Graf Garis (Trend Bulanan)</option>
+          </select>
+        </div>
+      </div>
+      <div class="chart-wrapper">
+        <canvas id="monthlyChart"></canvas>
+      </div>
+    </div>
+  </div>
+
+  <!-- Bahagian Bawah: Senarai List SN -->
+  <div class="card">
+    <div class="card-header">
+      <div>
+        <div class="card-title">Senarai List SN (Service Notification)</div>
+        <div class="card-subtitle" id="tableCountInfo">Memaparkan 0 daripada 0 rekod</div>
+      </div>
+      <div class="table-controls">
+        <input type="text" id="globalSearch" class="search-input" placeholder="Cari Notifctn, Description, BusA, Status..." oninput="onSearchInput()" />
+      </div>
+    </div>
+
+    <div class="table-scroll">
+      <table class="sn-table">
+        <thead>
+          <tr>
+            <th onclick="sortTable('Bil')">Bil ⇅</th>
+            <th onclick="sortTable('BusA')">BusA ⇅</th>
+            <th onclick="sortTable('UserStatus')">User Status ⇅</th>
+            <th onclick="sortTable('Category')">Kategori ⇅</th>
+            <th onclick="sortTable('Notifctn')">Notifctn (SN) ⇅</th>
+            <th onclick="sortTable('Description')">Description ⇅</th>
+            <th onclick="sortTable('Typ')">Typ ⇅</th>
+            <th onclick="sortTable('CodingCode')">Coding Code Text ⇅</th>
+            <th onclick="sortTable('CreatedOn')">Created On ⇅</th>
+            <th onclick="sortTable('SystemStatus')">System Status ⇅</th>
+            <th onclick="sortTable('SalesOrd')">Sales Ord. ⇅</th>
+            <th onclick="sortTable('EmpResp')">Employee Resp. ⇅</th>
+          </tr>
+        </thead>
+        <tbody id="snTableBody">
+          <tr><td colspan="12" style="text-align:center; padding:24px; color:#605e5c;">Sila muat naik fail Data SN.xlsx untuk memaparkan senarai SN.</td></tr>
+        </tbody>
+      </table>
+    </div>
+
+    <div class="pagination">
+      <div id="pageInfo">Halaman 1 daripada 1</div>
+      <div class="page-btns">
+        <label style="font-size:12px;">Baris/halaman:
+          <select id="pageSizeSelect" onchange="changePageSize()" style="padding:4px; border-radius:4px; border:1px solid #c8c6c4;">
+            <option value="25">25</option>
+            <option value="50" selected>50</option>
+            <option value="100">100</option>
+            <option value="250">250</option>
+          </select>
+        </label>
+        <button id="prevPageBtn" onclick="prevPage()">◀ Sebelum</button>
+        <button id="nextPageBtn" onclick="nextPage()">Seterusnya ▶</button>
+      </div>
+    </div>
+  </div>
+
+</div>
+
+<script>
+  // Pemboleh ubah global
+  let rawData = [];
+  let filteredData = [];
+  let onlyDLFL = false;
+  let currentPage = 1;
+  let pageSize = 50;
+  let sortCol = 'Bil';
+  let sortAsc = true;
+  let monthlyChartInstance = null;
+
+  const MONTH_NAMES = ["Jan", "Feb", "Mac", "Apr", "Mei", "Jun", "Jul", "Ogo", "Sep", "Okt", "Nov", "Dis"];
+
+  // Keadaan Penapis Multi-Select
+  const filters = {
+    busa: new Set(),
+    ustatus: new Set(),
+    coding: new Set(),
+    month: new Set()
+  };
+
+  // Fungsi penentuan kategori User Status
+  function getCategory(userStatus) {
+    const s = String(userStatus || '').trim().toUpperCase();
+    if (s.startsWith('NC01')) return 'NC01';
+    if (s.startsWith('NC02')) {
+      return s.includes('KIV') ? 'NC02 KIV' : 'NC02';
+    }
+    if (s.startsWith('NC03')) return 'NC03';
+    if (s.startsWith('NC04')) return 'NC04';
+    if (s.startsWith('NC05')) return 'NC05';
+    return 'Lain-lain';
+  }
+
+  // Parsing tarikh format DD.MM.YYYY atau tarikh Excel
+  function parseDateInfo(val) {
+    if (!val) return { dateStr: '', monthKey: 'Tidak Diketahui', sortKey: 999999 };
+    if (typeof val === 'number') {
+      const utcDays = Math.floor(val - 25569);
+      const d = new Date(utcDays * 86400 * 1000);
+      const dd = String(d.getUTCDate()).padStart(2, '0');
+      const mm = d.getUTCMonth() + 1;
+      const yyyy = d.getUTCFullYear();
+      return {
+        dateStr: `${dd}.${String(mm).padStart(2, '0')}.${yyyy}`,
+        monthKey: `${MONTH_NAMES[mm - 1]} ${yyyy}`,
+        sortKey: yyyy * 100 + mm
+      };
+    }
+    const str = String(val).trim();
+    const parts = str.split('.');
+    if (parts.length === 3) {
+      const mm = parseInt(parts[1], 10);
+      const yyyy = parseInt(parts[2], 10);
+      if (mm >= 1 && mm <= 12) {
+        return {
+          dateStr: str,
+          monthKey: `${MONTH_NAMES[mm - 1]} ${yyyy}`,
+          sortKey: yyyy * 100 + mm
+        };
+      }
+    }
+    return { dateStr: str, monthKey: 'Lain-lain', sortKey: 999999 };
+  }
+
+  // Baca Fail Excel
+  document.getElementById('excelFileInput').addEventListener('change', function(e) {
+    const file = e.target.files[0];
+    if (!file) return;
+
+    const reader = new FileReader();
+    reader.onload = function(evt) {
+      const data = new Uint8Array(evt.target.result);
+      const workbook = XLSX.read(data, { type: 'array' });
+      const firstSheet = workbook.SheetNames[0];
+      const rows = XLSX.utils.sheet_to_json(workbook.Sheets[firstSheet], { defval: '' });
+
+      rawData = rows.map((r, idx) => {
+        const uStatus = String(r['User Status'] || '').trim();
+        const sStatus = String(r['System status'] || r['System Status'] || '').trim();
+        const dInfo = parseDateInfo(r['Created on'] || r['Created On']);
+        return {
+          Bil: r['Bil'] !== '' ? Number(r['Bil']) : idx + 1,
+          BusA: String(r['BusA'] || '').trim(),
+          UserStatus: uStatus,
+          Category: getCategory(uStatus),
+          Notifctn: String(r['Notifctn'] || '').trim(),
+          Description: String(r['Description'] || '').trim(),
+          Typ: String(r['Typ'] || '').trim(),
+          CodingCode: String(r['Coding code text'] || r['Coding Code Text'] || '').trim(),
+          CreatedOn: dInfo.dateStr,
+          MonthLabel: dInfo.monthKey,
+          MonthSort: dInfo.sortKey,
+          SystemStatus: sStatus,
+          HasDLFL: sStatus.toUpperCase().includes('DLFL'),
+          SalesOrd: String(r['Sales Ord.'] || '').trim(),
+          EmpResp: String(r['DescEmployeeResp.'] || '').trim()
+        };
+      });
+
+      document.getElementById('uploadBanner').style.display = 'none';
+      document.getElementById('dataSourceInfo').textContent = `Sumber Fail: ${file.name} (${rawData.length.toLocaleString()} rekod)`;
+
+      resetAllFilters(false);
+      buildAllMultiSelects();
+      applyFilters();
+    };
+    reader.readAsArrayBuffer(file);
+  });
+
+  // Bina Komponen Multi-Select
+  function buildAllMultiSelects() {
+    const busaVals = [...new Set(rawData.map(d => d.BusA).filter(Boolean))].sort();
+    const ustatusVals = [...new Set(rawData.map(d => d.UserStatus).filter(Boolean))].sort();
+    const codingVals = [...new Set(rawData.map(d => d.CodingCode).filter(Boolean))].sort();
+
+    const monthMap = new Map();
+    rawData.forEach(d => {
+      if (d.MonthLabel) monthMap.set(d.MonthLabel, d.MonthSort);
+    });
+    const monthVals = [...monthMap.entries()].sort((a, b) => a[1] - b[1]).map(x => x[0]);
+
+    renderMultiSelect('filter-busa', 'BusA', 'busa', busaVals);
+    renderMultiSelect('filter-ustatus', 'User Status', 'ustatus', ustatusVals);
+    renderMultiSelect('filter-coding', 'Coding Code Text', 'coding', codingVals);
+    renderMultiSelect('filter-month', 'Bulan (Created On)', 'month', monthVals);
+  }
+
+  function renderMultiSelect(containerId, labelText, filterKey, options) {
+    const container = document.getElementById(containerId);
+    container.innerHTML = `
+      <label class="ms-label">${labelText}</label>
+      <button type="button" class="ms-button" id="btn-${filterKey}" onclick="toggleDropdown('${filterKey}', event)">
+        <span id="txt-${filterKey}">Semua (${options.length})</span>
+        <span>▼</span>
+      </button>
+      <div class="ms-dropdown" id="drop-${filterKey}" onclick="event.stopPropagation()">
+        <input type="text" class="ms-search" placeholder="Cari ${labelText}..." oninput="filterDropdownItems('${filterKey}', this.value)" />
+        <div class="ms-actions">
+          <button type="button" onclick="selectAllFilter('${filterKey}', ${JSON.stringify(options).replace(/"/g, '&quot;')})">Pilih Semua</button>
+          <button type="button" onclick="clearFilter('${filterKey}', ${options.length})">Kosongkan</button>
+        </div>
+        <div class="ms-list" id="list-${filterKey}">
+          ${options.map(opt => `
+            <label class="ms-item" data-val="${opt.toLowerCase()}">
+              <input type="checkbox" value="${opt.replace(/"/g, '&quot;')}" onchange="onCheckboxChange('${filterKey}', this, ${options.length})" />
+              <span>${opt}</span>
+            </label>
+          `).join('')}
+        </div>
+      </div>
+    `;
+  }
+
+  function toggleDropdown(key, event) {
+    event.stopPropagation();
+    document.querySelectorAll('.ms-dropdown').forEach(el => {
+      if (el.id !== `drop-${key}`) el.classList.remove('open');
+    });
+    document.getElementById(`drop-${key}`).classList.toggle('open');
+  }
+
+  document.addEventListener('click', () => {
+    document.querySelectorAll('.ms-dropdown').forEach(el => el.classList.remove('open'));
+  });
+
+  function filterDropdownItems(key, query) {
+    const q = query.toLowerCase();
+    document.querySelectorAll(`#list-${key} .ms-item`).forEach(item => {
+      item.style.display = item.getAttribute('data-val').includes(q) ? 'flex' : 'none';
+    });
+  }
+
+  function onCheckboxChange(key, checkbox, totalCount) {
+    if (checkbox.checked) filters[key].add(checkbox.value);
+    else filters[key].delete(checkbox.value);
+    updateMultiSelectLabel(key, totalCount);
+    applyFilters();
+  }
+
+  function selectAllFilter(key, options) {
+    filters[key] = new Set(options);
+    document.querySelectorAll(`#list-${key} input[type="checkbox"]`).forEach(cb => cb.checked = true);
+    updateMultiSelectLabel(key, options.length);
+    applyFilters();
+  }
+
+  function clearFilter(key, totalCount) {
+    filters[key].clear();
+    document.querySelectorAll(`#list-${key} input[type="checkbox"]`).forEach(cb => cb.checked = false);
+    updateMultiSelectLabel(key, totalCount);
+    applyFilters();
+  }
+
+  function updateMultiSelectLabel(key, totalCount) {
+    const btn = document.getElementById(`btn-${key}`);
+    const txt = document.getElementById(`txt-${key}`);
+    const selSize = filters[key].size;
+    if (selSize === 0) {
+      txt.textContent = `Semua (${totalCount})`;
+      btn.classList.remove('active');
+    } else if (selSize <= 2) {
+      txt.textContent = [...filters[key]].join(', ');
+      btn.classList.add('active');
+    } else {
+      txt.textContent = `${selSize} dipilih`;
+      btn.classList.add('active');
+    }
+  }
+
+  // Penapis Pantas daripada Kad KPI & Senarai Status
+  function quickFilterCategory(cat) {
+    if (!rawData.length) return;
+    filters.ustatus.clear();
+    if (cat !== 'ALL') {
+      rawData.forEach(d => {
+        if (d.Category === cat) filters.ustatus.add(d.UserStatus);
+      });
+    }
+    syncCheckboxes('ustatus');
+    applyFilters();
+  }
+
+  function filterByExactStatus(status) {
+    if (filters.ustatus.size === 1 && filters.ustatus.has(status)) {
+      filters.ustatus.clear();
+    } else {
+      filters.ustatus = new Set([status]);
+    }
+    syncCheckboxes('ustatus');
+    applyFilters();
+  }
+
+  function toggleDLFLFilter() {
+    if (!rawData.length) return;
+    onlyDLFL = !onlyDLFL;
+    document.getElementById('dlfl-hint').textContent = onlyDLFL ? 'Penapis DLFL AKTIF (Klik untuk batal)' : 'Klik untuk tapis DLFL';
+    applyFilters();
+  }
+
+  function syncCheckboxes(key) {
+    const cbs = document.querySelectorAll(`#list-${key} input[type="checkbox"]`);
+    cbs.forEach(cb => cb.checked = filters[key].has(cb.value));
+    updateMultiSelectLabel(key, cbs.length);
+  }
+
+  function resetAllFilters(reapply = true) {
+    filters.busa.clear();
+    filters.ustatus.clear();
+    filters.coding.clear();
+    filters.month.clear();
+    onlyDLFL = false;
+    document.getElementById('globalSearch').value = '';
+    document.getElementById('dlfl-hint').textContent = 'Klik untuk tapis DLFL';
+    if (reapply && rawData.length) {
+      ['busa', 'ustatus', 'coding', 'month'].forEach(k => syncCheckboxes(k));
+      applyFilters();
+    }
+  }
+
+  // Proses Penapisan Utama
+  function applyFilters() {
+    const searchQ = document.getElementById('globalSearch').value.trim().toLowerCase();
+
+    filteredData = rawData.filter(d => {
+      if (filters.busa.size > 0 && !filters.busa.has(d.BusA)) return false;
+      if (filters.ustatus.size > 0 && !filters.ustatus.has(d.UserStatus)) return false;
+      if (filters.coding.size > 0 && !filters.coding.has(d.CodingCode)) return false;
+      if (filters.month.size > 0 && !filters.month.has(d.MonthLabel)) return false;
+      if (onlyDLFL && !d.HasDLFL) return false;
+
+      if (searchQ) {
+        const hay = `${d.Notifctn} ${d.Description} ${d.BusA} ${d.UserStatus} ${d.CodingCode} ${d.SystemStatus} ${d.EmpResp}`.toLowerCase();
+        if (!hay.includes(searchQ)) return false;
+      }
+      return true;
+    });
+
+    updateFilterSummaryText();
+    currentPage = 1;
+    renderDashboard();
+  }
+
+  function updateFilterSummaryText() {
+    const active = [];
+    if (filters.busa.size) active.push(`BusA (${filters.busa.size})`);
+    if (filters.ustatus.size) active.push(`User Status (${filters.ustatus.size})`);
+    if (filters.coding.size) active.push(`Coding Code (${filters.coding.size})`);
+    if (filters.month.size) active.push(`Bulan (${filters.month.size})`);
+    if (onlyDLFL) active.push(`System Status: DLFL`);
+    document.getElementById('activeFilterSummary').textContent = active.length
+      ? `Penapis Aktif: ${active.join(' • ')}`
+      : 'Tiada penapis aktif';
+  }
+
+  function onSearchInput() {
+    applyFilters();
+  }
+
+  // Kemas Kini Semua Komponen Visual
+  function renderDashboard() {
+    const total = filteredData.length;
+    const counts = { 'NC01': 0, 'NC02': 0, 'NC02 KIV': 0, 'NC03': 0, 'NC04': 0, 'NC05': 0 };
+    let dlflCount = 0;
+
+    const statusMap = new Map();
+
+    filteredData.forEach(d => {
+      if (counts.hasOwnProperty(d.Category)) counts[d.Category]++;
+      if (d.HasDLFL) dlflCount++;
+      statusMap.set(d.UserStatus, (statusMap.get(d.UserStatus) || 0) + 1);
+    });
+
+    // Kemas kini Kad KPI
+    document.getElementById('kpi-total').textContent = total.toLocaleString();
+    document.getElementById('kpi-nc01').textContent = counts['NC01'].toLocaleString();
+    document.getElementById('kpi-nc02').textContent = counts['NC02'].toLocaleString();
+    document.getElementById('kpi-nc02kiv').textContent = counts['NC02 KIV'].toLocaleString();
+    document.getElementById('kpi-nc03').textContent = counts['NC03'].toLocaleString();
+    document.getElementById('kpi-nc04').textContent = counts['NC04'].toLocaleString();
+    document.getElementById('kpi-nc05').textContent = counts['NC05'].toLocaleString();
+    document.getElementById('kpi-dlfl').textContent = dlflCount.toLocaleString();
+
+    const pct = (n) => total > 0 ? ((n / total) * 100).toFixed(1) + '%' : '0%';
+    document.getElementById('pct-nc01').textContent = `${pct(counts['NC01'])} daripada jumlah`;
+    document.getElementById('pct-nc02').textContent = `${pct(counts['NC02'])} (Tanpa KIV)`;
+    document.getElementById('pct-nc02kiv').textContent = `${pct(counts['NC02 KIV'])} daripada jumlah`;
+    document.getElementById('pct-nc03').textContent = `${pct(counts['NC03'])} daripada jumlah`;
+    document.getElementById('pct-nc04').textContent = `${pct(counts['NC04'])} daripada jumlah`;
+    document.getElementById('pct-nc05').textContent = `${pct(counts['NC05'])} daripada jumlah`;
+
+    // Senarai Bilangan Keseluruhan User Status
+    const sortedStatuses = [...statusMap.entries()].sort((a, b) => b[1] - a[1]);
+    document.getElementById('uniqueStatusCount').textContent = `${sortedStatuses.length} Jenis Status`;
+    const maxVal = sortedStatuses.length ? sortedStatuses[0][1] : 1;
+
+    const statusTbody = document.getElementById('userStatusBreakdownBody');
+    if (!sortedStatuses.length) {
+      statusTbody.innerHTML = `<tr><td colspan="3" style="text-align:center;color:#605e5c;padding:20px;">Tiada rekod sepadan</td></tr>`;
+    } else {
+      statusTbody.innerHTML = sortedStatuses.map(([st, cnt]) => `
+        <tr onclick="filterByExactStatus('${st.replace(/'/g, "\\'")}')">
+          <td>
+            <strong>${st}</strong>
+            <div class="bar-bg"><div class="bar-fill" style="width:${(cnt / maxVal) * 100}%"></div></div>
+          </td>
+          <td style="text-align:right; font-weight:700;">${cnt.toLocaleString()}</td>
+          <td style="text-align:right; color:#605e5c;">${pct(cnt)}</td>
+        </tr>
+      `).join('');
+    }
+
+    renderMonthlyChart();
+    renderSNTable();
+  }
+
+  // Graf User Status Mengikut Bulan
+  function renderMonthlyChart() {
+    const monthLookup = new Map();
+    filteredData.forEach(d => {
+      if (!monthLookup.has(d.MonthLabel)) {
+        monthLookup.set(d.MonthLabel, {
+          sort: d.MonthSort,
+          'NC01': 0, 'NC02': 0, 'NC02 KIV': 0, 'NC03': 0, 'NC04': 0, 'NC05': 0
+        });
+      }
+      const entry = monthLookup.get(d.MonthLabel);
+      if (entry.hasOwnProperty(d.Category)) entry[d.Category]++;
+    });
+
+    const sortedMonths = [...monthLookup.entries()].sort((a, b) => a[1].sort - b[1].sort);
+    const labels = sortedMonths.map(x => x[0]);
+
+    const categories = [
+      { key: 'NC01', color: '#0078d4' },
+      { key: 'NC02', color: '#ffb900' },
+      { key: 'NC02 KIV', color: '#d83b01' },
+      { key: 'NC03', color: '#5c2d91' },
+      { key: 'NC04', color: '#008272' },
+      { key: 'NC05', color: '#107c10' }
+    ];
+
+    const chartMode = document.getElementById('chartTypeSelect').value;
+    const isLine = chartMode === 'line';
+
+    const datasets = categories.map(c => ({
+      label: c.key,
+      data: sortedMonths.map(m => m[1][c.key]),
+      backgroundColor: c.color,
+      borderColor: c.color,
+      borderWidth: isLine ? 2.5 : 1,
+      tension: 0.25,
+      fill: false
+    }));
+
+    const ctx = document.getElementById('monthlyChart').getContext('2d');
+    if (monthlyChartInstance) monthlyChartInstance.destroy();
+
+    monthlyChartInstance = new Chart(ctx, {
+      type: isLine ? 'line' : 'bar',
+      data: { labels, datasets },
+      options: {
+        responsive: true,
+        maintainAspectRatio: false,
+        interaction: { mode: 'index', intersect: false },
+        plugins: {
+          legend: { position: 'top', labels: { usePointStyle: true, boxWidth: 10 } },
+          tooltip: {
+            callbacks: {
+              footer: (items) => {
+                const sum = items.reduce((acc, i) => acc + i.parsed.y, 0);
+                return `Jumlah Bulan Ini: ${sum}`;
+              }
+            }
+          }
+        },
+        scales: {
+          x: { stacked: chartMode === 'stacked', grid: { display: false } },
+          y: { stacked: chartMode === 'stacked', beginAtZero: true }
+        }
+      }
+    });
+  }
+
+  // Susunan & Jadual List SN
+  function sortTable(col) {
+    if (sortCol === col) sortAsc = !sortAsc;
+    else { sortCol = col; sortAsc = true; }
+    renderSNTable();
+  }
+
+  function getBadgeClass(cat) {
+    if (cat === 'NC01') return 'b-nc01';
+    if (cat === 'NC02') return 'b-nc02';
+    if (cat === 'NC02 KIV') return 'b-nc02kiv';
+    if (cat === 'NC03') return 'b-nc03';
+    if (cat === 'NC04') return 'b-nc04';
+    if (cat === 'NC05') return 'b-nc05';
+    return 'b-nc01';
+  }
+
+  function renderSNTable() {
+    const sorted = [...filteredData].sort((a, b) => {
+      let valA = a[sortCol], valB = b[sortCol];
+      if (typeof valA === 'number' && typeof valB === 'number') {
+        return sortAsc ? valA - valB : valB - valA;
+      }
+      return sortAsc
+        ? String(valA).localeCompare(String(valB))
+        : String(valB).localeCompare(String(valA));
+    });
+
+    const totalRows = sorted.length;
+    const totalPages = Math.max(1, Math.ceil(totalRows / pageSize));
+    if (currentPage > totalPages) currentPage = totalPages;
+
+    const startIdx = (currentPage - 1) * pageSize;
+    const pageSlice = sorted.slice(startIdx, startIdx + pageSize);
+
+    document.getElementById('tableCountInfo').textContent =
+      `Memaparkan ${totalRows ? startIdx + 1 : 0} – ${Math.min(startIdx + pageSize, totalRows)} daripada ${totalRows.toLocaleString()} rekod SN`;
+    document.getElementById('pageInfo').textContent = `Halaman ${currentPage} daripada ${totalPages}`;
+    document.getElementById('prevPageBtn').disabled = currentPage <= 1;
+    document.getElementById('nextPageBtn').disabled = currentPage >= totalPages;
+
+    const tbody = document.getElementById('snTableBody');
+    if (!pageSlice.length) {
+      tbody.innerHTML = `<tr><td colspan="12" style="text-align:center; padding:24px; color:#605e5c;">Tiada rekod SN ditemui bagi kriteria penapis ini.</td></tr>`;
+      return;
+    }
+
+    tbody.innerHTML = pageSlice.map(r => `
+      <tr>
+        <td>${r.Bil}</td>
+        <td><strong>${r.BusA}</strong></td>
+        <td><span class="badge ${getBadgeClass(r.Category)}">${r.UserStatus}</span></td>
+        <td>${r.Category}</td>
+        <td><strong>${r.Notifctn}</strong></td>
+        <td class="wrap-col">${r.Description}</td>
+        <td>${r.Typ}</td>
+        <td>${r.CodingCode}</td>
+        <td>${r.CreatedOn}</td>
+        <td>${r.HasDLFL ? `<span class="badge b-dlfl">${r.SystemStatus}</span>` : r.SystemStatus}</td>
+        <td>${r.SalesOrd || '-'}</td>
+        <td>${r.EmpResp || '-'}</td>
+      </tr>
+    `).join('');
+  }
+
+  function changePageSize() {
+    pageSize = Number(document.getElementById('pageSizeSelect').value);
+    currentPage = 1;
+    renderSNTable();
+  }
+
+  function prevPage() {
+    if (currentPage > 1) { currentPage--; renderSNTable(); }
+  }
+
+  function nextPage() {
+    const totalPages = Math.ceil(filteredData.length / pageSize);
+    if (currentPage < totalPages) { currentPage++; renderSNTable(); }
+  }
+
+  // Eksport Data Ditapis ke CSV
+  function exportFilteredCSV() {
+    if (!filteredData.length) { alert('Tiada data untuk dieksport.'); return; }
+    const headers = ['Bil', 'BusA', 'User Status', 'Kategori', 'Notifctn', 'Description', 'Typ', 'Coding code text', 'Created on', 'System status', 'Sales Ord.', 'Employee Resp.'];
+    const csvRows = [headers.join(',')];
+    filteredData.forEach(r => {
+      const row = [
+        r.Bil, r.BusA, r.UserStatus, r.Category, r.Notifctn,
+        `"${r.Description.replace(/"/g, '""')}"`,
+        r.Typ, `"${r.CodingCode.replace(/"/g, '""')}"`,
+        r.CreatedOn, `"${r.SystemStatus.replace(/"/g, '""')}"`,
+        r.SalesOrd, `"${r.EmpResp.replace(/"/g, '""')}"`
+      ];
+      csvRows.push(row.join(','));
+    });
+    const blob = new Blob([csvRows.join('\n')], { type: 'text/csv;charset=utf-8;' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = 'Status_SN_SZ_A3_Filtered.csv';
+    a.click();
+    URL.revokeObjectURL(url);
+  }
+</script>
+
+</body>
+</html>
